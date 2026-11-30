@@ -2191,6 +2191,7 @@ METALS.black=['#9aa0aa','#3b3f47','#101216'];
 REBEL_T.r_bapteme=['🔰','Baptême du feu','Terminer la dérive et participer à sa première vraie manif.',{sym:'txt',t:'1ER'}];
 REBEL_T.r_repenti=['🕊️','Rédemption','Arrivé au sommet de la réputation, choisir de tout lâcher.',{sym:'star'}];
 REBEL_T.r_ligne=['💥','Percée','Gagner 3 face-à-face contre des gendarmes.',{sym:'txt',t:'3'}];
+REBEL_T.r_banderole=['🏳️','Front uni','Dérouler 50 m de banderole à deux.',{sym:'txt',t:'50'}];
 for(const [k,v] of Object.entries(REBEL_T)){MEDALS[k]=[v[0],v[1]];MEDAL_ART[k]=Object.assign({m:'black',r:['#111','#c8102e','#111']},v[3]);}
 const isRT=k=>k.startsWith('r_');
 const rebelSeen=s=>{const d=s&&s.daily;return !!(d&&(d.autreSeen||(d.medals||[]).some(isRT)));};
@@ -2690,7 +2691,7 @@ setTimeout(duoRefreshCount,4000);
 
 /* applique une seule fois les résultats des binômes terminés */
 async function duoApplyResults(silent){
-  if(!ME||!ME.pseudo||!S||!(duoOK(S)||manifOK(S)))return;
+  if(!ME||!ME.pseudo||!S||!(duoOK(S)||manifOK(S)||bdOK(S)))return;
   try{
     const since=new Date(Date.now()-7*D).toISOString();
     const {data}=await sb(`/rest/v1/duos?select=*&status=eq.done&or=(from_id.eq.${ME.id},to_id.eq.${ME.id})&created_at=gte.${since}&order=created_at.desc`);
@@ -2711,6 +2712,11 @@ async function duoApplyResults(silent){
         }
         log(s,txt,win||draw?'good':'bad');msgs.push(txt);continue;
       }
+      if(d.kind==='banderole'){const tot=mine+his;
+        if(tot>=BD_OK){s.rep=clamp((s.rep||0)+8);s.moral=clamp(s.moral+6);s.motiv=clamp(s.motiv+5);if(typeof campAdd==='function')campAdd(8);txt=`🏳️ Banderole géante avec ${mate} : ${tot} m déroulés, « ${bdSlo(d)} » s'étale sur toute la place ! Réputation +8.`;
+          if(tot>=BD_EXPLOIT){s.rep=clamp((s.rep||0)+4);addMedal(s,'r_banderole');txt+=' Exploit !';}}
+        else{s.moral=clamp(s.moral-5);txt=`😓 Banderole avec ${mate} : ${tot}/${BD_OK} m… elle pendouille lamentablement. Revanche demain !`;}
+        log(s,txt,txt.startsWith('😓')?'bad':'good');msgs.push(txt);continue;}
       if(d.kind==='revision'){
         const tot=mine+his;
         if(tot>=6){s.motiv=clamp(s.motiv+12);s.moral=clamp(s.moral+6);
@@ -2731,24 +2737,25 @@ async function duoApplyResults(silent){
   }catch(e){}
 }
 async function loadDuo(){
-  if(!duoOK(S)&&!manifOK(S))return casShell('<p>Le binôme est disponible en phase GAV, à l\'école et en unité.</p>');
+  if(!duoOK(S)&&!manifOK(S)&&!bdOK(S))return casShell('<p>Le binôme est disponible en phase GAV, à l\'école et en unité.</p>');
   const REB=S.stage==='autre';
   try{
     await duoApplyResults(true);
     const now=Date.now(),since=new Date(now-3*D).toISOString();
     const {data}=await sb(`/rest/v1/duos?select=*&or=(from_id.eq.${ME.id},to_id.eq.${ME.id})&created_at=gte.${since}&order=created_at.desc&limit=30`);
-    const K=d=>d.kind==='revision'?'📚 Révision':d.kind==='manif'?'⚔️ Face-à-face':'🏃 Sport';
+    const K=d=>d.kind==='revision'?'📚 Révision':d.kind==='manif'?'⚔️ Face-à-face':d.kind==='banderole'?'🏳️ Banderole':'🏃 Sport';
     const exp=d=>new Date(d.expires_at).getTime()<now;
     const todo=data.filter(d=>d.status==='pending'&&!exp(d)&&((d.to_id===ME.id&&d.to_score==null)||(d.from_id===ME.id&&d.from_score==null)));
     const wait=data.filter(d=>d.status==='pending'&&!exp(d)&&!todo.includes(d));
     const done=data.filter(d=>d.status==='done').slice(0,8);
     const row=(d,right)=>`<div class="crit" style="grid-template-columns:1fr auto"><span>${K(d)} avec <b>${esc(d.from_id===ME.id?d.to_pseudo:d.from_pseudo)}</b><br><span class="sub" style="font-size:12px">${right}</span></span><span>${''}</span></div>`;
-    let html=REB?`<button class="primary" style="animation:none;background:linear-gradient(135deg,#111,#c8102e)" data-duo="invitem">📢 Défier un gendarme (manif)</button>
-      <p style="font-size:12px">Chacun pousse 10 secondes de son côté, sous 24 h. Celui qui tape le plus gagne : réputation pour le cortège… ou repli, voire interpellation.</p>`:`<button class="primary gold" style="animation:none" data-duo="invite">🤝 Inviter un collègue en binôme</button>${manifOK(S)?`<button class="primary" style="animation:none;margin-top:6px;background:linear-gradient(135deg,#1b3a8c,#c8102e)" data-duo="invitem">🛡️ Maintien de l'ordre : face-à-face</button>`:''}
+    let html=REB?`<button class="primary" style="animation:none;background:linear-gradient(135deg,#111,#c8102e)" data-duo="bdpick">🏳️ Banderole géante avec un rebelle</button>
+      <p style="font-size:12px">Chacun déroule sa moitié en swipant pendant ${BD_DUR} s, sous 24 h. ${BD_OK} m à deux = réputation et points de camp. <a href="#" data-duo="bdtrain">S'entraîner seul</a></p>${manifOK(S)?`<button class="primary" style="animation:none;margin-top:6px;background:linear-gradient(135deg,#1b3a8c,#c8102e)" data-duo="invitem">📢 Défier un gendarme (manif)</button>
+      <p style="font-size:12px">Chacun pousse 10 secondes de son côté, sous 24 h. Celui qui tape le plus gagne : réputation pour le cortège… ou repli, voire interpellation.</p>`:''}`:`<button class="primary gold" style="animation:none" data-duo="invite">🤝 Inviter un collègue en binôme</button>${manifOK(S)?`<button class="primary" style="animation:none;margin-top:6px;background:linear-gradient(135deg,#1b3a8c,#c8102e)" data-duo="invitem">🛡️ Maintien de l'ordre : face-à-face</button>`:''}
       ${REB?'':`<p style="font-size:12px">Chacun fait sa part quand il veut, sous 24 h. Révision : 5 questions identiques, moyenne du binôme à 6/10 ou plus = bonus pour les deux, sinon malus. Sport : ${DUO_SPORT_GOAL} répétitions à deux.${manifOK(S)?' Face-à-face : chacun pousse 10 s, le plus fort l\'emporte.':''}</p>`}`;
     html+=`<div class="sub" style="margin-top:6px">À faire</div>`+(todo.map(d=>`<div class="crit" style="grid-template-columns:1fr auto auto;gap:6px"><span>${K(d)} avec <b>${esc(d.from_id===ME.id?d.to_pseudo:d.from_pseudo)}</b><br><span class="sub" style="font-size:12px">expire ${ago(d.expires_at).replace('il y a','dans')}</span></span><button class="primary" style="width:auto;padding:8px 12px;font-size:14px" data-duo="play:${d.id}">Jouer</button>${d.to_id===ME.id?`<button class="cancel" style="padding:4px" data-duo="decline:${d.id}">✖</button>`:''}</div>`).join('')||'<p class="sub">Rien à faire pour l\'instant.</p>');
-    html+=`<div class="sub" style="margin-top:6px">${REB?'En attente de l\'adversaire':'En attente de ton binôme ou adversaire'}</div>`+(wait.map(d=>row(d,`ta part : ${d.kind==='revision'?(d.from_id===ME.id?d.from_score:d.to_score)+'/5':(d.from_id===ME.id?d.from_score:d.to_score)+(d.kind==='manif'?' poussées':' rép.')} · expire dans ${Math.max(1,Math.round((new Date(d.expires_at)-now)/H))} h`)).join('')||'<p class="sub">Aucun.</p>');
-    html+=`<div class="sub" style="margin-top:6px">Résultats récents</div>`+(done.map(d=>{const t=d.from_score+d.to_score,mi=d.from_id===ME.id?d.from_score:d.to_score,hi=d.from_id===ME.id?d.to_score:d.from_score,ok=d.kind==='manif'?mi>=hi:d.kind==='revision'?t>=6:t>=DUO_SPORT_GOAL;return row(d,`${ok?'✅':'❌'} ${d.kind==='manif'?(mi>hi?'Victoire':mi<hi?'Défaite':'Égalité'):d.kind==='revision'?t+'/10':t+'/'+DUO_SPORT_GOAL+' rép.'} (${esc(d.from_pseudo)} ${d.from_score} · ${esc(d.to_pseudo)} ${d.to_score})`);}).join('')||'<p class="sub">Aucun pour l\'instant.</p>');
+    html+=`<div class="sub" style="margin-top:6px">${REB?'En attente de l\'adversaire':'En attente de ton binôme ou adversaire'}</div>`+(wait.map(d=>row(d,`ta part : ${d.kind==='revision'?(d.from_id===ME.id?d.from_score:d.to_score)+'/5':(d.from_id===ME.id?d.from_score:d.to_score)+(d.kind==='manif'?' poussées':d.kind==='banderole'?' m':' rép.')} · expire dans ${Math.max(1,Math.round((new Date(d.expires_at)-now)/H))} h`)).join('')||'<p class="sub">Aucun.</p>');
+    html+=`<div class="sub" style="margin-top:6px">Résultats récents</div>`+(done.map(d=>{const t=d.from_score+d.to_score,mi=d.from_id===ME.id?d.from_score:d.to_score,hi=d.from_id===ME.id?d.to_score:d.from_score,ok=d.kind==='manif'?mi>=hi:d.kind==='revision'?t>=6:d.kind==='banderole'?t>=BD_OK:t>=DUO_SPORT_GOAL;return row(d,`${ok?'✅':'❌'} ${d.kind==='manif'?(mi>hi?'Victoire':mi<hi?'Défaite':'Égalité'):d.kind==='revision'?t+'/10':d.kind==='banderole'?t+'/'+BD_OK+' m':t+'/'+DUO_SPORT_GOAL+' rép.'} (${esc(d.from_pseudo)} ${d.from_score} · ${esc(d.to_pseudo)} ${d.to_score})`);}).join('')||'<p class="sub">Aucun pour l\'instant.</p>');
     casShell(html);
   }catch(e){casShell(`<p>${esc(errFr(e))}</p>`);}
 }
@@ -2779,11 +2786,12 @@ async function manifPick(){
 function duoPlay(d){
   const s=S;tick();
   if(s.sleeping)return toast('Il dort ! Réveille-le d\'abord.');
-  if((d.kind==='sport'||d.kind==='manif')&&s.energy<20)return toast('Il est trop fatigué pour ça.');
+  if((d.kind==='sport'||d.kind==='manif'||d.kind==='banderole')&&s.energy<20)return toast('Il est trop fatigué pour ça.');
   if(d.kind==='revision'&&s.energy<10)return toast('Il est trop fatigué pour réviser.');
   clearInterval(casPoll);
   const mate=d.from_id===ME.id?d.to_pseudo:d.from_pseudo;
-  if(d.kind==='revision'){
+  if(d.kind==='banderole'){bdGame({slogan:bdSlo(d),mate,onEnd:m=>finish(m)});}
+  else if(d.kind==='revision'){
     const qs=duoQuestions(d.seed);let i=0,score=0;
     const show=()=>{const q=qs[i];
       $('panel').innerHTML=`<h3>🤝 Révision avec ${esc(mate)} — ${i+1}/5</h3><p>${esc(q.q)}</p>${q.a.map((a,j)=>`<button class="opt" data-dq="${j}">${esc(a)}</button>`).join('')}`;
@@ -2804,10 +2812,15 @@ function duoPlay(d){
   }
   async function finish(score){
     tick();
-    if(d.kind==='revision'){s.energy=clamp(s.energy-8);}else if(d.kind==='manif'){s.energy=clamp(s.energy-15);s.food=clamp(s.food-5);s.tenue=clamp(s.tenue-8);}else{s.energy=clamp(s.energy-18);s.tenue=clamp(s.tenue-20);s.food=clamp(s.food-6);s.lastSport=s.t;}
-    if(d.kind!=='manif')dailyEvent(s,'duo');save();render();
+    if(d.kind==='revision'){s.energy=clamp(s.energy-8);}else if(d.kind==='banderole'){s.energy=clamp(s.energy-12);s.tenue=clamp(s.tenue-6);}else if(d.kind==='manif'){s.energy=clamp(s.energy-15);s.food=clamp(s.food-5);s.tenue=clamp(s.tenue-8);}else{s.energy=clamp(s.energy-18);s.tenue=clamp(s.tenue-20);s.food=clamp(s.food-6);s.lastSport=s.t;}
+    if(d.kind!=='manif'&&d.kind!=='banderole')dailyEvent(s,'duo');save();render();
     $('panel').innerHTML=`<h3>Envoi de ta part…</h3>`;
     try{const {data}=await rpc('duo_submit',{p_id:ME.id,p_secret:ME.secret,p_duo:d.id,p_score:score});
+      if(d.kind==='banderole'){log(s,`🏳️ Banderole avec ${mate} : ta moitié est déroulée (${score} m).`);
+        if(data.status==='done'){await duoApplyResults(true);const a=data.from_score,b=data.to_score,t=a+b;
+          $('panel').innerHTML=`<h3>${t>=BD_OK?'🎉 Banderole déployée !':'😓 Elle pendouille…'}</h3>${bdFinal(bdSlo(d),a,b,data.from_pseudo,data.to_pseudo)}<p>${t} m à deux${t>=BD_EXPLOIT?' : exploit !':t>=BD_OK?' : réputation +8 pour vous deux.':` sur ${BD_OK} m… revanche demain !`}</p><button class="primary" data-cas="duo">OK</button>`;}
+        else $('panel').innerHTML=`<h3>✅ Ta moitié est déroulée !</h3><p>${score} m. La banderole complète s'affichera quand ${esc(mate)} aura déroulé la sienne (24 h max).</p><button class="primary" data-cas="duo">OK</button>`;
+        save();render();return;}
       if(d.kind!=='manif')log(s,`🤝 ${d.kind==='revision'?'Révision':'Sport'} en binôme avec ${mate} : ta part est faite (${d.kind==='revision'?score+'/5':score+' répétitions'}).`);
       if(d.kind==='manif'){if(data.status==='done'){await duoApplyResults(true);const mi=data.from_id===ME.id?data.from_score:data.to_score,hi=data.from_id===ME.id?data.to_score:data.from_score;
           $('panel').innerHTML=`<h3>${mi>hi?'🏆 Victoire !':mi<hi?'💥 Défaite…':'🤝 Égalité'}</h3><p>${mi} poussées contre ${hi}.</p><button class="primary" data-cas="duo">OK</button>`;}
@@ -2819,10 +2832,93 @@ function duoPlay(d){
     save();render();
   }
 }
+/* --- Binôme rebelle : la banderole géante --- */
+const bdOK=s=>s&&s.stage==='autre';
+const BD_SLOGANS=['LA SIESTE EST UN DROIT','RENDEZ-NOUS LE WEEK-END','NON AUX RÉVEILS À 6 H','LIBÉREZ LES CROISSANTS','MOINS DE PAPERASSE !','PLUS DE PAUSES CAFÉ','LE LUNDI, C\'EST NON','DU WIFI POUR TOUS'];
+const BD_OK=36,BD_EXPLOIT=50,BD_DUR=20;
+function bdGame(opt){/* opt:{slogan,mate,onEnd(m)} */
+  const sl=opt.slogan;
+  $('panel').innerHTML=`<h3>🏳️ Banderole géante${opt.mate?` avec ${esc(opt.mate)}`:' (entraînement)'}</h3>
+    <p style="font-size:13px">Swipe de <b>gauche à droite</b> pour dérouler ta moitié : un geste long et franc déroule plus. 💨 Pendant les rafales, ne touche à rien, sinon elle s'emmêle (−2 m) !${opt.mate?` Objectif à deux : ${BD_OK} m (exploit ${BD_EXPLOIT} m).`:''}</p>
+    <div style="position:relative"><canvas id="bdC" style="width:100%;height:260px;border-radius:16px;touch-action:none;display:block;background:#cfd8e3"></canvas>
+    <button class="primary" id="bdGo" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:auto;padding:12px 26px">🏳️ Dérouler !</button></div>
+    <div class="row" style="justify-content:space-between;font-weight:600"><span id="bdT">⏱ ${BD_DUR} s</span><span id="bdS">📏 0 m</span></div>`;
+  $('sheet').classList.add('center');$('sheet').classList.add('show');$('sheet').classList.toggle('top',!$('home').classList.contains('hide'));
+  const C=$('bdC'),dpr=window.devicePixelRatio||1,W=C.clientWidth||330,HH=260;C.width=W*dpr;C.height=HH*dpr;const g=C.getContext('2d');g.scale(dpr,dpr);
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  let run=false,fin=false,last=0,acc=0,left=BD_DUR,m=0,shown=0,T=0,wind={ph:'calm',t:rnd(2.5,4)},sw=null,fx=[],tangle=0;
+  const pos=e=>{const b=C.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*HH/b.height];};
+  const pop=(x,y,txt,c)=>fx.push({x,y,txt,c,l:1});
+  const setS=()=>{$('bdS').textContent=`📏 ${m.toFixed(1).replace('.',',')} m`;};
+  C.addEventListener('pointerdown',e=>{e.preventDefault();if(!run||fin)return;sw=[...pos(e),performance.now()];});
+  C.addEventListener('pointerup',e=>{e.preventDefault();if(!run||fin||!sw)return;const [x,y]=pos(e),dx=x-sw[0],dy=Math.abs(y-sw[1]);sw=null;
+    if(dx<40||dy>dx)return;
+    if(wind.ph==='gust'){m=Math.max(0,m-2);tangle=.8;setS();sfx('fail');pop(W*.5,90,'💨 Emmêlée ! −2 m','#c8102e');return;}
+    const add=Math.min(.6,dx/W*.8);m+=add;setS();pop(Math.min(W-30,x),120,'+'+add.toFixed(1).replace('.',','),'#1b5e20');});
+  C.addEventListener('pointercancel',()=>{sw=null;});
+  const end=()=>{if(fin)return;fin=true;setTimeout(()=>{if($('bdC'))opt.onEnd(Math.min(45,Math.round(m)));},900);};
+  const crowd=[];for(let i=0;i<26;i++)crowd.push({x:Math.random()*W,h:rnd(30,46),c:['#2c2c2a','#444441','#5f5e5a','#3c3489','#712b13','#085041'][i%6],b:Math.random()*6});
+  const loop=now=>{if(!$('bdC'))return;const dt=Math.min(.05,(now-last)/1000||0);last=now;T+=dt;
+    if(run&&!fin){acc+=dt;if(acc>=1){acc-=1;left--;$('bdT').textContent=`⏱ ${left} s`;if(left<=0)end();}
+      wind.t-=dt;if(wind.t<=0){if(wind.ph==='calm'){wind.ph='warn';wind.t=.8;}else if(wind.ph==='warn'){wind.ph='gust';wind.t=rnd(1.1,1.8);sfx('whistle');}else{wind.ph='calm';wind.t=rnd(2.2,3.8);}}
+      tangle=Math.max(0,tangle-dt);}
+    shown+=(m-shown)*Math.min(1,dt*6);
+    g.fillStyle='#b9c7d6';g.fillRect(0,0,W,HH);
+    g.fillStyle='#9aa9ba';for(let i=0;i<5;i++){const bx=i*W/4-20,bh=90+(i%2)*30;g.fillRect(bx,40-(i%2)*20,W/4-10,bh);g.fillStyle='#d9e2ec';for(let r=0;r<4;r++)for(let c=0;c<3;c++)g.fillRect(bx+8+c*18,50-(i%2)*20+r*22,10,12);g.fillStyle='#9aa9ba';}
+    g.fillStyle='#8d8b84';g.fillRect(0,HH-46,W,46);
+    const SC=W/26,len=Math.min(shown*SC,W*3),off=Math.max(0,len-(W-60)),x0=30-off,yT=96,hB=58,gust=wind.ph==='gust'?1:0;
+    g.save();g.beginPath();g.rect(0,0,W,HH);g.clip();
+    if(len>2){const N=Math.max(2,Math.ceil(len/8)),amp=(gust?9:2.2)+(tangle>0?6:0);
+      const yy=(i)=>Math.sin(T*(gust?11:3)+i*.35)*amp*Math.min(1,i/3);
+      g.fillStyle='#fdfdfb';g.strokeStyle='#c8102e';g.lineWidth=3;g.beginPath();
+      for(let i=0;i<=N;i++){const x=x0+len*i/N;i?g.lineTo(x,yT+yy(i)):g.moveTo(x,yT+yy(i));}
+      for(let i=N;i>=0;i--){const x=x0+len*i/N;g.lineTo(x,yT+hB+yy(i)*.8);}g.closePath();g.fill();g.stroke();
+      g.save();g.clip();g.fillStyle='#c8102e';g.font='bold 26px sans-serif';g.textBaseline='middle';g.textAlign='left';
+      const txt=' ✊ '+sl+'  ';const tw=g.measureText(txt).width;for(let k=0;k*tw<len+tw;k++)g.fillText(txt,x0+k*tw,yT+hB/2+yy(Math.round((k*tw+tw/2)/len*N))*.9);g.restore();}
+    const px=x0,ph=yT-14;if(px>-10){g.fillStyle='#6d4c2f';g.fillRect(px-4,ph,6,HH-ph-46);}
+    const ex=x0+len;g.fillStyle='#6d4c2f';g.fillRect(Math.min(W-14,ex)-3,ph,6,HH-ph-46);
+    g.fillStyle='#1d1d1b';g.beginPath();g.arc(Math.min(W-14,ex),ph+60,9,0,7);g.fill();g.fillRect(Math.min(W-14,ex)-8,ph+68,16,40);
+    g.fillStyle='#c8102e';g.beginPath();g.arc(Math.min(W-14,ex),ph+56,9,Math.PI,0);g.fill();
+    g.restore();
+    crowd.forEach(p=>{const y=HH-46+Math.sin(T*3+p.b)*2;g.fillStyle=p.c;g.beginPath();g.arc(p.x,y-p.h,7,0,7);g.fill();g.fillRect(p.x-8,y-p.h+6,16,p.h);});
+    if(wind.ph!=='calm'){g.strokeStyle=`rgba(255,255,255,${wind.ph==='gust'?.85:.5})`;g.lineWidth=2;for(let i=0;i<6;i++){const y=30+i*30,x=((T*(wind.ph==='gust'?520:160)+i*97)%(W+120))-60;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+25,y-8,x+55,y);g.stroke();}
+      g.fillStyle=wind.ph==='gust'?'#c8102e':'rgba(0,0,0,.6)';g.beginPath();g.roundRect(W/2-105,10,210,26,13);g.fill();g.fillStyle='#fff';g.font='bold 13px sans-serif';g.textAlign='center';g.fillText(wind.ph==='gust'?'💨 RAFALE ! Ne touche à rien':'💨 Le vent se lève…',W/2,28);}
+    g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.roundRect(8,HH-34,92,24,12);g.fill();g.fillStyle='#fff';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText(`${shown.toFixed(1).replace('.',',')} m`,54,HH-17);
+    fx.forEach(f=>{f.l-=dt;f.y-=dt*30;g.globalAlpha=Math.max(0,f.l);g.fillStyle=f.c;g.font='bold 15px sans-serif';g.textAlign='center';g.fillText(f.txt,f.x,f.y);g.globalAlpha=1;});fx=fx.filter(f=>f.l>0);
+    requestAnimationFrame(loop);};
+  requestAnimationFrame(loop);
+  $('bdGo').onclick=()=>{$('bdGo').remove();run=true;last=performance.now();};
+  window.__bd=()=>({m,wind:wind.ph,left,W});
+}
+function bdFinal(slogan,a,b,ma,mb){/* bandeau final des deux moitiés */
+  const t=a+b;return `<div style="margin:8px 0;border:3px solid #c8102e;border-radius:6px;background:#fdfdfb;color:#c8102e;font-weight:900;text-align:center;padding:10px 6px;font-size:17px;letter-spacing:.5px;position:relative;overflow:hidden">✊ ${esc(slogan)} ✊
+    <div style="position:absolute;left:${Math.round(a/Math.max(1,t)*100)}%;top:0;bottom:0;border-left:2px dashed #999"></div></div>
+    <div class="row" style="justify-content:space-between;font-size:12px"><span>⬅️ ${esc(ma)} : ${a} m</span><span>${esc(mb)} : ${b} m ➡️</span></div>`;
+}
+function bdTrain(){if(!bdOK(S))return;const s=S;tick();if(s.energy<15)return toast('Il est trop fatigué pour ça.');clearInterval(casPoll);
+  bdGame({slogan:BD_SLOGANS[Math.floor(Math.random()*BD_SLOGANS.length)],onEnd:m=>{s.energy=clamp(s.energy-6);save();render();
+    $('panel').innerHTML=`<h3>🏳️ Entraînement terminé</h3><p>${m} m déroulés tout seul. À deux, l'objectif est de ${BD_OK} m.</p><button class="primary" data-cas="duo">OK</button>`;}});}
+async function bdPick(){
+  if(!bdOK(S))return;
+  try{const since=new Date(Date.now()-14*D).toISOString();
+    const {data}=await sb(`/rest/v1/players?select=id,pseudo,recrue,last_seen,stats&last_seen=gte.${since}&order=last_seen.desc&limit=60`);
+    const L=data.filter(p=>p.id!==ME.id&&p.stats&&p.stats.stage==='autre');
+    casShell(`<p><b>Avec quel rebelle dérouler la banderole ?</b></p>`+(L.map(p=>`<div class="crit" style="grid-template-columns:1fr auto;gap:6px"><span><b>${esc(p.pseudo)}</b><br><span class="sub" style="font-size:12px">${esc(p.recrue||'')} · ${ago(p.last_seen)}</span></span><button class="primary" style="width:auto;padding:8px 12px;font-size:13px;background:linear-gradient(135deg,#111,#c8102e)" data-duo="bdslo:${p.id}">🏳️ Inviter</button></div>`).join('')||'<p>Aucun autre rebelle pour l\'instant… entraîne-toi en attendant !</p>')+`<button class="cancel" data-cas="duo">Retour</button>`);
+  }catch(e){casShell(`<p>${esc(errFr(e))}</p>`);}
+}
+function bdSlogan(to){casShell(`<p><b>Quel slogan sur la banderole ?</b></p>`+BD_SLOGANS.map((t,i)=>`<button class="opt" data-duo="bdnew:${to}:${i}"><span class="e">✊</span><span>${esc(t)}</span></button>`).join('')+`<button class="cancel" data-duo="bdpick">Retour</button>`);}
+async function bdCreate(to,i){
+  try{const {data}=await rpc('duo_invite',{p_id:ME.id,p_secret:ME.secret,p_to:to,p_kind:'banderole'});
+    try{await rpc('duo_set_extra',{p_id:ME.id,p_secret:ME.secret,p_duo:data.id,p_extra:+i});data.extra=+i;}catch(e){}
+    toast(`Invitation envoyée à ${data.to_pseudo} ! À toi de dérouler ta moitié.`);duoPlay(data);}
+  catch(e){toast(errFr(e));loadDuo();}
+}
+const bdSlo=d=>BD_SLOGANS[(d.extra!=null?d.extra:(d.seed||0))%BD_SLOGANS.length];
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-duo]');if(!b)return;e.preventDefault();const [k,a1,a2]=b.dataset.duo.split(':');
   if(k==='invite')return duoInvitePick();
   if(k==='invitem')return duoInvitePick('manif');
+  if(k==='bdpick')return bdPick();if(k==='bdtrain')return bdTrain();if(k==='bdslo')return bdSlogan(a1);if(k==='bdnew')return bdCreate(a1,a2);
   if(k==='new')return duoCreate(a1,a2);
   if(k==='play')return duoPlayId(a1);
   if(k==='decline')return rpc('duo_decline',{p_id:ME.id,p_secret:ME.secret,p_duo:+a1}).then(()=>{duoRefreshCount();loadDuo();}).catch(er=>toast(errFr(er)));
@@ -3962,7 +4058,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1795849757';
+const BUILD_ID='1796020805';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -3976,8 +4072,9 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.20.2', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.21', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
+ {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
  {v:'1.19',d:'27 novembre',items:[['❄️','Épisode neigeux','Nouvel événement d\'hiver : routes fermées, chasse-neige de sortie. Mission : place tes 2 barrières au bon endroit pour faire demi-tour aux voitures, sans bloquer le chasse-neige.'],['🛍️','Soldes d\'hiver','Pendant la vraie période des soldes : au centre de supervision, repère les pickpockets sur 4 caméras… sans confondre avec ceux qui fouillent leur propre sac.'],['🖤','Et de l\'autre côté…','Bonshommes de neige militants sous le nez de la patrouille, et affiches « Stop conso » sur les vitrines des grandes enseignes, quand le vigile a le dos tourné.',1]]},
  {v:'1.18',d:'27 novembre',items:[['⚔️','La guerre des camps','Gendarmes contre rebelles, chaque semaine ! Missions, épreuves, événements et duels rapportent des points à ton camp. On compare la moyenne par joueur. Le camp vainqueur gagne un bonus et un trophée le lundi.',1],['🎯','Les duels','Défie un joueur de l\'autre camp depuis la caserne (onglet ⚔️) : vous jouez la même épreuve avec le même tirage, chacun dans son rôle. Le meilleur gagne 20 points pour son camp.',1],['🚨','Avis de recherche','Les rebelles les plus connus (réputation 50+) sont affichés aux gendarmes. Un rebelle battu en duel est interpellé : réputation −6 !',1]]},
