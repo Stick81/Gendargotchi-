@@ -1516,8 +1516,13 @@ function act(a){
     const risky=(base,what)=>{if(riskRoll(s,base)){arrest(s,s.t);sheet(`<h3>Pris sur le fait ! 🚔</h3><p>${esc(s.log[s.log.length-1].txt)}</p><button class="primary" data-o="close">…</button>`,true);save();render();return true;}return false;};
     if(s.derive){const v=s.dv||(s.dv={});
       const train=(k,cd,cost,gain,txt,emo)=>{if(cdA(k,cd))return false;if(s.energy<cost+5){toast('Trop fatigué.');s['_'+k]=0;return false;}s.energy=clamp(s.energy-cost);v[k.slice(2)]=clamp((v[k.slice(2)]||0)+gain);s.motiv=clamp(s.motiv+2);fx(emo,2);toast(txt);save();render();return true;};
-      if(a==='d_tag'){if(train('d_tag',1,8,9,'🎨 Entraînement sur un mur d\'expression libre. Le trait s\'affine.','🎨'))s.tenue=clamp(s.tenue-5);return;}
-      if(a==='d_ban'){train('d_ban',1,6,9,'🪧 Draps, peinture et slogans : la banderole prend forme.','🪧');return;}
+      const trainG=(k,cd,cost)=>{if(cool(s['_'+k]||0,cd)){toast('Il l\'a déjà fait récemment. Laisse retomber la pression.');return false;}if(s.energy<cost+5){toast('Trop fatigué.');return false;}return true;};
+      if(a==='d_tag'){if(!trainG('d_tag',1,8))return;return tagGame(sc=>{tick();s['_d_tag']=s.t;const gain=Math.round(4+sc/100*9);s.energy=clamp(s.energy-8);s.tenue=clamp(s.tenue-5);v.tag=clamp((v.tag||0)+gain);s.motiv=clamp(s.motiv+2);fx('🎨',2);
+        log(s,`🎨 Entraînement sur un mur d'expression libre : ${sc} %. Formation tag +${gain}.`,sc>=80?'good':'');save();render();
+        sheet(`<h3>🎨 Entraînement tag</h3><p>${sc} % de réussite. Formation tag +${gain} (${Math.round(v.tag)} %).</p><p class="sub">Prochain entraînement dans 1 h.</p><button class="primary" data-o="close">OK</button>`);});}
+      if(a==='d_ban'){if(!trainG('d_ban',1,6))return;return banGame((ok,err)=>{tick();s['_d_ban']=s.t;const gain=ok?(err?8:11):4;s.energy=clamp(s.energy-6);v.ban=clamp((v.ban||0)+gain);s.motiv=clamp(s.motiv+2);fx('🪧',2);
+        log(s,`🪧 Entraînement banderole au squat : ${ok?(err?'réussie avec une faute':'parfaite'):'ratée'}. Formation banderole +${gain}.`,ok?'good':'');save();render();
+        sheet(`<h3>🪧 Entraînement banderole</h3><p>${ok?(err?'Réussie, avec une petite faute.':'Parfaite !'):'Ratée… mais on apprend.'} Formation banderole +${gain} (${Math.round(v.ban)} %).</p><p class="sub">Prochain entraînement dans 1 h.</p><button class="primary" data-o="close">OK</button>`);});}
       if(a==='d_coll'){if(train('d_coll',2,5,12,'🗣️ Assemblée au squat : il apprend les codes du groupe.','🗣️'))s.moral=clamp(s.moral+3);return;}
       if(a==='d_endu'){if(train('d_endu',1,14,10,'👟 Footing dans le parc : il prépare ses jambes pour les fuites.','👟')){s.forme=clamp(s.forme+4);s.food=clamp(s.food-5);s.lastSport=s.t;}return;}
       if(a==='d_ombre'){train('d_ombre',2,6,11,'🕶️ Capuche, détours, téléphone éteint : il apprend à passer inaperçu.','🕶️');return;}
@@ -4058,7 +4063,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1796029597';
+const BUILD_ID='1796030242';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4072,7 +4077,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.21.2', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.21.3', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
