@@ -2900,9 +2900,9 @@ function bdTrain(){if(!bdOK(S))return;const s=S;tick();if(s.energy<15)return toa
     $('panel').innerHTML=`<h3>🏳️ Entraînement terminé</h3><p>${m} m déroulés tout seul. À deux, l'objectif est de ${BD_OK} m.</p><button class="primary" data-cas="duo">OK</button>`;}});}
 async function bdPick(){
   if(!bdOK(S))return;
-  try{const since=new Date(Date.now()-14*D).toISOString();
+  try{await heartbeat(true);const since=new Date(Date.now()-14*D).toISOString();
     const {data}=await sb(`/rest/v1/players?select=id,pseudo,recrue,last_seen,stats&last_seen=gte.${since}&order=last_seen.desc&limit=60`);
-    const L=data.filter(p=>p.id!==ME.id&&p.stats&&p.stats.stage==='autre');
+    const L=data.filter(p=>p.id!==ME.id&&p.stats&&['autre','derive'].includes(p.stats.stage));
     casShell(`<p><b>Avec quel rebelle dérouler la banderole ?</b></p>`+(L.map(p=>`<div class="crit" style="grid-template-columns:1fr auto;gap:6px"><span><b>${esc(p.pseudo)}</b><br><span class="sub" style="font-size:12px">${esc(p.recrue||'')} · ${ago(p.last_seen)}</span></span><button class="primary" style="width:auto;padding:8px 12px;font-size:13px;background:linear-gradient(135deg,#111,#c8102e)" data-duo="bdslo:${p.id}">🏳️ Inviter</button></div>`).join('')||'<p>Aucun autre rebelle pour l\'instant… entraîne-toi en attendant !</p>')+`<button class="cancel" data-cas="duo">Retour</button>`);
   }catch(e){casShell(`<p>${esc(errFr(e))}</p>`);}
 }
@@ -4058,7 +4058,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1796020805';
+const BUILD_ID='1796028920';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4072,7 +4072,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.21', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.21.1', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
