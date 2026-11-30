@@ -3772,7 +3772,7 @@ function testControle(title,t,done){
   const say=(m,d)=>{msg=m;msgT=d||1.4;};
   const setS=()=>{$('ctS').textContent=`🚨 ${score} infraction${score>1?'s':''}${errs?` · ❌ ${errs}`:''}`;};
   const end=()=>{if(fin)return;fin=true;$('ctDoc').style.display='none';setTimeout(()=>{if(C.isConnected)done(score,score>=t[1]);},800);};
-  const pop=(txt,c)=>fx.push({x:W/2,y:HH*.45,txt,c:c||'#fff',l:1.2});
+  const pop=(txt,c,l)=>fx.push({x:W/2,y:HH*.45,txt,c:c||'#fff',l:l||1.2});
   const now=new Date(),D2=n=>String(n).padStart(2,'0'),fmt=d=>`${D2(d.getDate())}/${D2(d.getMonth()+1)}/${d.getFullYear()}`,addD=n=>new Date(now.getTime()+n*864e5);
   const MODELS=[{n:'Citadine',w:.96,h:0},{n:'Citadine',w:1,h:2},{n:'Berline',w:1.05,h:-4},{n:'Break',w:1.04,h:0},{n:'SUV',w:1.08,h:8},{n:'Utilitaire',w:1.1,h:22,van:1}];
   const COLS=[['#C0392B','#922B21'],['#1F2A36','#121A22'],['#ECEFF1','#B0BEC5'],['#7F8C8D','#5D6D6E'],['#2E86C1','#1F618D'],['#F1C40F','#B7950B'],['#27AE60','#1E8449'],['#8E44AD','#6C3483'],['#D35400','#A04000'],['#F4F6F7','#C8CED3']];
@@ -3817,18 +3817,18 @@ function testControle(title,t,done){
     let tested=false;
     const card=(bg,hd,ht,body)=>`<div style="background:${bg};border-radius:10px;padding:0 0 8px;margin-bottom:8px;color:#222;font-size:12.5px;line-height:1.45"><div style="background:${hd};border-radius:10px 10px 0 0;padding:4px 10px;font-weight:700;font-size:11.5px;color:${ht}">${body[0]}</div><div style="padding:6px 10px 0">${body[1]}</div></div>`;
     D.innerHTML=`<div style="color:#fff;font-size:12.5px;margin-bottom:6px;display:flex;justify-content:space-between"><span>🚗 Véhicule : <b style="background:#fff;color:#222;padding:1px 6px;border-radius:3px;border-left:5px solid #185FA5">${vp}</b></span><span>📅 ${fmt(now)}</span></div>
-      <div style="color:#ddd;font-size:12px;margin-bottom:8px">« Bonjour, contrôle routier. Vos papiers, s'il vous plaît. » ${c.zig?'<i>Le conducteur sent l\'alcool…</i>':''}</div>
+      <div style="color:#ddd;font-size:12px;margin-bottom:8px">« Bonjour, contrôle routier. Vos papiers, s'il vous plaît. » ${c.zig||c.alc>=.25?'<i>Le conducteur sent l\'alcool…</i>':''}</div>
       ${card('#F4C0D1','#ED93B1','#4B1528',['🪪 PERMIS DE CONDUIRE',`<b>${c.nom}</b> ${c.pre}<br>Catégorie(s) : <b>${cat}</b> · délivré en ${perm}`])}
-      ${card('#FAEEDA','#FAC775','#412402',['📄 CERTIFICAT D\'IMMATRICULATION',`Immatriculation : <b>${cgPl}</b><br>${c.n} · titulaire : ${c.nom} ${c.pre[0]}.`])}
+      ${card('#FAEEDA','#FAC775','#412402',['📄 CERTIFICAT D\'IMMATRICULATION',`Immatriculation : <b>${cgPl}</b><br>${c.n} (genre ${c.van?'CTTE, catégorie B':'VP, catégorie B'}) · titulaire : ${c.nom} ${c.pre[0]}.`])}
       ${card('#E6F1FB','#85B7EB','#042C53',['🛡️ ATTESTATION D\'ASSURANCE',`Véhicule : <b>${asPl}</b><br>Du ${fmt(asStart)} au <b>${fmt(asEnd)}</b>`])}
       <div style="display:flex;align-items:center;gap:8px;margin:2px 0 8px"><button id="ctAlc" style="flex:1;background:#444441;color:#fff;border:0;border-radius:10px;padding:9px;font-weight:600">🍺 Faire souffler</button><span id="ctAlcR" style="color:#fff;font-weight:700;min-width:96px;text-align:center">—</span></div>
       <div style="display:flex;gap:8px"><button id="ctOk" style="flex:1;background:#EAF3DE;color:#27500A;border:0;border-radius:12px;padding:10px;font-weight:700">✅ En règle</button><button id="ctInf" class="primary" style="flex:1;background:#a32d2d">🚨 Infraction</button></div>`;
     $('ctAlc').onclick=()=>{if(tested)return;tested=true;$('ctAlcR').textContent='⏳ souffle…';setTimeout(()=>{if(!$('ctAlcR'))return;const v=c.alc;$('ctAlcR').innerHTML=v>=.25?`<span style="color:#ff6b6b">${v.toFixed(2).replace('.',',')} mg/L</span>`:`<span style="color:#7CFC9A">0,00 mg/L</span>`;},1300);};
-    const fault=!!c.paper||c.alc>=.25;
+    const fault=!!c.paper||c.alc>=.25,why={assur:`Assurance expirée le ${fmt(asEnd)}`,assurPl:'Assurance au nom d\'une autre plaque',cgPl:'Carte grise d\'une autre plaque (doublette ?)',cat:'Permis A seulement : conduite sans permis B'}[c.paper]||'Alcoolémie positive';
     const fin2=inf=>{D.style.display='none';$('ctBtns').style.visibility='visible';paused=false;c.st='go';
-      if(inf&&fault){score++;sfx('ding');pop(c.alc>=.25?'🍺 Alcoolémie relevée !':'📄 Infraction relevée !','#7CFC9A');}
+      if(inf&&fault){score++;sfx('ding');pop((c.paper?'📄 ':'🍺 ')+why+' ✔','#7CFC9A',2);}
       else if(inf&&!fault){score=Math.max(0,score-1);errs++;sfx('fail');pop('Tout était en règle ! −1','#ff6b6b');}
-      else if(!inf&&fault){errs++;score=Math.max(0,score-1);sfx('fail');pop(c.alc>=.25&&!tested?'Il avait bu… −1':'Une infraction t\'a échappé −1','#ff6b6b');}
+      else if(!inf&&fault){errs++;score=Math.max(0,score-1);sfx('fail');pop((c.paper?'📄 ':'🍺 ')+why+' −1','#ff6b6b',2.4);}
       else pop('Bonne route !','#fff');setS();};
     $('ctOk').onclick=()=>fin2(false);$('ctInf').onclick=()=>fin2(true);}
   const stop=()=>{if(!run||fin||paused||!car||car.st!=='come'||car.z<.18)return;car.st='stop';sfx('whistle');};
@@ -3848,7 +3848,7 @@ function testControle(title,t,done){
           if(c.st==='gone'){car=null;next=rnd(.25,.6);}}}}
     scene();if(car)drawCar(car);front();
     if(NIGHT){g.fillStyle='rgba(5,10,30,.35)';g.fillRect(0,0,W,HZ);}
-    fx.forEach(f=>{f.l-=dt;f.y-=dt*22;g.globalAlpha=Math.max(0,Math.min(1,f.l));g.font='bold 14px sans-serif';const w=g.measureText(f.txt).width+16;g.fillStyle='rgba(0,0,0,.6)';g.beginPath();g.roundRect(f.x-w/2,f.y-17,w,24,8);g.fill();g.fillStyle=f.c;g.textAlign='center';g.fillText(f.txt,f.x,f.y);g.globalAlpha=1;});fx=fx.filter(f=>f.l>0);
+    fx.forEach(f=>{f.l-=dt;f.y-=dt*22;g.globalAlpha=Math.max(0,Math.min(1,f.l));g.font=`bold ${f.txt.length>34?11.5:14}px sans-serif`;const w=g.measureText(f.txt).width+16;g.fillStyle='rgba(0,0,0,.6)';g.beginPath();g.roundRect(f.x-w/2,f.y-17,w,24,8);g.fill();g.fillStyle=f.c;g.textAlign='center';g.fillText(f.txt,f.x,f.y);g.globalAlpha=1;});fx=fx.filter(f=>f.l>0);
     requestAnimationFrame(loop);};
   requestAnimationFrame(loop);
   $('ctGo').onclick=()=>{$('ctGo').remove();run=true;last=performance.now();};
@@ -4058,7 +4058,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1796028920';
+const BUILD_ID='1796029597';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4072,7 +4072,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.21.1', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.21.2', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
