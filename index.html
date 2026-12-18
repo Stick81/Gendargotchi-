@@ -485,17 +485,17 @@ function step(s,dt){
   /* --- besoins --- */
   const COLD=nevCold(t)&&!(s.hotUntil>t)?1.3:1;
   /* veille : au-delà de 24 h sans ouvrir le jeu, l'usure est divisée par trois */
-  const AW=(s.lastSeen&&t-s.lastSeen>24*H)?0.35:1,ha=h*AW;
-  s.food  =clamp(s.food  -(sl?2.5:busy?10:7)*ha);
+  const AW=!s.lastSeen?1:t-s.lastSeen>24*H?0.35:t-s.lastSeen>8*H?0.6:1,ha=h*AW;
+  s.food  =clamp(s.food  -(sl?2.5:DUTY?6:busy?10:7)*ha);
   s.energy=clamp(s.energy+(sl&&(s.recupUntil||0)>t?40*h:sl?(s.bedByPlayer?(hourOf(t)>=8&&hourOf(t)<20?25:15):12)*h:-((busy?9:5)+(s.lateNight?6:0))*COLD*ha));
-  s.moral =clamp(s.moral -(sl?0.8:s.phoneMode?1.5:DUTY?4:3)*ha-(MIS&&!(t-(s._fam||0)<12*H)?1.2*ha:0));
+  s.moral =clamp(s.moral -(sl?0.6:s.phoneMode?1.2:DUTY?2.8:2.2)*ha-(MIS&&!(t-(s._fam||0)<12*H)?1.2*ha:0));
   s.tenue =clamp(s.tenue -(sl?0.5:busy?6:3)*(isRebel(s)?1.5:1)*ha);
   s.forme =clamp(s.forme -0.4*ha);
   s.malbouffe=Math.max(0,s.malbouffe-h/12);
 
   /* --- carrière --- */
-  let dm=sl?-0.25:-0.6;
-  if(s.moral<30)dm-=1.2;
+  let dm=sl?-0.1:-0.35;
+  if(s.moral<30)dm-=0.8;
   if(s.moral>=60&&s.forme>=60)dm+=1;
   s.motiv=clamp(s.motiv+dm*(dm<0?ha:h));
   s.disc=clamp(s.disc-(isRebel(s)?0.6:0.3)*ha);
@@ -516,6 +516,7 @@ function step(s,dt){
     }
     if(t-s.lastSport>36*H&&t-(s._sportWarn||0)>24*H){s._sportWarn=t;log(s,"Ça fait plus d'un jour et demi qu'il n'a pas fait de sport. Il s'empâte…",'bad');}
   } else s.phoneMode=false;
+  if(DUTY&&crosses(t,dt,12,30)){s.food=clamp(s.food+35);s.energy=clamp(s.energy+8);log(s,'🥪 Pause casse-croûte pendant la relève de midi.','',t);}
   if(DUTY&&s.food<5&&t-(s._malaise||0)>6*H){s._malaise=t;s.health=clamp(s.health-12);s.disc=clamp(s.disc-4);log(s,'🥴 Malaise en faction : il n\'avait rien mangé avant de prendre son poste !','bad');events.push('sick');}
 
   /* --- nuit et sommeil --- */
@@ -526,7 +527,7 @@ function step(s,dt){
   if(s.sleeping&&s.recupUntil&&t+dt>=s.recupUntil){s.sleeping=false;s.bedByPlayer=false;s.recupUntil=0;log(s,'⏳ Fin de l\'heure de récup\' : il est requinqué et reprend le service !','good',t+dt);events.push('recupEnd');}
   if(s.sleeping){
     const hr=hourOf(t);
-    if(s.bedByPlayer&&(isWeekday(t)?crosses(t,dt,7,45):crosses(t,dt,8,45))){s.sleeping=false;s.bedByPlayer=false;log(s,`⏰ Réveil à ${isWeekday(t)?'7 h 45':'8 h 45'}, comme tu l'avais programmé.`,'good');}
+    if((s.bedByPlayer||(!AUT&&s.energy>=40))&&(isWeekday(t)?crosses(t,dt,7,45):crosses(t,dt,8,45))){s.sleeping=false;s.bedByPlayer=false;log(s,`⏰ Réveil à ${isWeekday(t)?'7 h 45':'8 h 45'}, comme tu l'avais programmé.`,'good');}
     else if(s.energy>=100&&(hr>=8&&hr<22)){s.sleeping=false;s.bedByPlayer=false;events.push('wake');}
   }
 
@@ -554,14 +555,14 @@ function step(s,dt){
   if(dh===0&&!s.sick)dh=3;
   s.health=clamp(s.health+dh*(dh<0?ha:h));
 
-  if(s.health<=0)return endGame(s,'sante');
-  if(s.motiv<=0)return endGame(s,ECO?'demission':AUT?'range':'reconv');
+  if(s.health<=0&&!lastChance(s,'sante',t))return endGame(s,'sante');
+  if(s.motiv<=0&&!lastChance(s,'motiv',t))return endGame(s,ECO?'demission':AUT?'range':'reconv');
   if(AUT&&s.derive){const v=s.dv||(s.dv={});for(const k of ['tag','ban','coll','endu','ombre'])v[k]=clamp((v[k]||0)-0.12*h);if(t+dt>=s.derive.until)finishDerive(s,s.derive.until);return;}
   if(AUT){rebelCheck(s);rebRankCheck(s,t+dt);
     if((s.rep||0)>=100&&!s.finalPending){s.finalPending=true;log(s,'🏁 Il est devenu une figure du mouvement… Le moment est venu de choisir sa voie.','good',t);events.push('finalChoice');}
     if(!s.finalPending&&!s.revt&&!(s.gavUntil>t)&&!s.sleeping){s.revtNext=s.revtNext||t+5*H;if(t+dt>=s.revtNext){const pool=Object.keys(REB_EVT).filter(k=>k!==s.revtLast);const k=pool[Math.floor(rnd(s)*pool.length)];s.revt=k;s.revtLast=k;s.revtNext=t+(6+rnd(s)*6)*H;log(s,`❗ ${REB_EVT[k].t}`,'',t);events.push('revt');}}
     return;}
-  if(s.disc<=0)return endGame(s,ECO?'renvoi':SVC?'radie':'disc');
+  if(s.disc<=0&&!lastChance(s,'disc',t))return endGame(s,ECO?'renvoi':SVC?'radie':'disc');
   if(SVC){
     if(s.sub==='GR'&&s.releveUntil&&t+dt>=s.releveUntil&&t<s.releveUntil){log(s,'⏱️ Fin de la relève : retour au poste.','',s.releveUntil);events.push('back');}
     if(DUTY&&t-(s._grLog||0)>3*H){s._grLog=t;s.exp=clamp((s.exp||0)+1);
@@ -598,6 +599,17 @@ function step(s,dt){
     }
   }
 }
+/* phase 3 : une seconde chance par jauge et par semaine avant la fin de carrière */
+function lastChance(s,k,t){
+  if(s.stage!=='service'&&s.stage!=='autre')return false;
+  const lc=s.lastCh||(s.lastCh={});if(lc[k]&&t-lc[k]<7*D)return false;lc[k]=t;const R=s.stage==='autre',n=nm(s);
+  if(k==='sante'){s.health=35;s.sick=false;s.sickAcc=0;s.food=Math.max(s.food,60);s.energy=Math.max(s.energy,50);
+    log(s,R?`🚑 ${n} a fait un malaise au squat : quelques jours de repos forcé. Prends soin de sa santé, la prochaine fois ce sera fini !`:`🚑 ${n} a été hospitalisé : arrêt maladie et retour en service. Prends soin de sa santé, la prochaine fois il sera réformé !`,'bad',t);}
+  if(k==='motiv'){s.motiv=20;s.moral=Math.max(s.moral,35);
+    log(s,R?`😮‍💨 ${n} parle de tout lâcher… Remotive-le vite : la prochaine fois, il se range pour de bon !`:`✉️ ${n} a posé une lettre de démission sur le bureau du chef… qui l'a rangée dans un tiroir. Un entretien s'impose : la prochaine fois, ce sera la reconversion !`,'bad',t);}
+  if(k==='disc'){s.disc=20;s.retardsSince=0;
+    log(s,`⚖️ Conseil de discipline : ${n} s'en sort avec un blâme. Dernier avertissement avant la radiation !`,'bad',t);}
+  events.push('lastChance');return true;}
 function simulate(s,until){
   if(until-s.t>30*D)s.t=until-30*D;
   while(s.t<until){const dt=Math.min(M,until-s.t);step(s,dt);s.t+=dt;if(['over','choix','affect'].includes(s.stage)){s.t=until;break;}}
@@ -2076,6 +2088,7 @@ function handleEvents(){
   if(ev.includes('recupEnd')){toast('⏳ Fin de la récup\' : il est requinqué !');actKey='';}
   if(ev.includes('sboard')){toast("🎖️ Commission d'avancement en unité : 48 h pour le présenter !");actKey='';}
   if(ev.includes('boardmiss')){toast("📋 Commission d'avancement manquée…");actKey='';}
+  if(ev.includes('lastChance')){actKey='';const L=[...S.log].reverse().find(l=>/^(🚑|😮‍💨|✉️|⚖️)/.test(l.txt));sheet(`<h3>⚠️ Dernière chance</h3><p>${esc(L?L.txt:'')}</p><p class="sub">Une seconde chance par semaine et par jauge. Garde un œil sur la santé, la motivation et la discipline.</p><button class="primary" data-o="close">Compris</button>`,true);}
   if(ev.includes('late'))toast('😬 Il est arrivé en retard au service !');
   if(ev.includes('junk'))toast('🍔 Il s\'est commandé de la malbouffe…');
   if(ev.includes('sick'))toast('🤒 Il est tombé malade : infirmerie !');
@@ -4063,7 +4076,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1796030242';
+const BUILD_ID='1797631045';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4077,8 +4090,9 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.21.3', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.22', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
+ {v:'1.22',d:'18 décembre',items:[['🛟','Une seconde chance','En unité comme de l\'autre côté, quand la santé, la motivation ou la discipline tombe à zéro, ta recrue a droit à une dernière chance (une par semaine et par jauge) : hospitalisation, lettre de démission rangée dans un tiroir ou conseil de discipline. La fois suivante, c\'est la fin.'],['⚖️','Rythme rééquilibré','Le moral et la motivation baissent moins vite, et l\'usure ralentit dès que tu n\'as pas ouvert le jeu depuis 8 h (au travail, la nuit…).'],['🐎','Garde républicaine','Pause casse-croûte à midi pendant la faction, et la faim baisse moins vite au poste.'],['⏰','Réveil','Le réveil sonne aussi quand il s\'est endormi tout seul sur le canapé : fini les retards en cascade.']]},
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
  {v:'1.19',d:'27 novembre',items:[['❄️','Épisode neigeux','Nouvel événement d\'hiver : routes fermées, chasse-neige de sortie. Mission : place tes 2 barrières au bon endroit pour faire demi-tour aux voitures, sans bloquer le chasse-neige.'],['🛍️','Soldes d\'hiver','Pendant la vraie période des soldes : au centre de supervision, repère les pickpockets sur 4 caméras… sans confondre avec ceux qui fouillent leur propre sac.'],['🖤','Et de l\'autre côté…','Bonshommes de neige militants sous le nez de la patrouille, et affiches « Stop conso » sur les vitrines des grandes enseignes, quand le vigile a le dos tourné.',1]]},
