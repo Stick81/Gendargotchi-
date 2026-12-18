@@ -2442,7 +2442,7 @@ async function ghostDuel(){const s=S,side=campSide(s);if(!side||!ME||!ME.pseudo|
   const kinds=['stade','marche'];if(!g||!DUEL_REF[g.kind])g={kind:kinds[Math.floor(Math.random()*2)],seed:Math.floor(Math.random()*1e9),score:.55+Math.random()*.5,pseudo:null};
   const who=g.pseudo?`le fantôme de ${g.pseudo}`:(side==='gend'?'un rebelle du quartier':'un gendarme de patrouille');
   const k=dayKey(s.t);if(s.ghostDay!==k){s.ghostDay=k;s.ghostN=0;}s.ghostN++;save();
-  duelPlay(g.kind,g.seed,`👻 Duel contre ${who}`,(ratio,sc)=>{const won=ratio>g.score+1e-6,tie=Math.abs(ratio-g.score)<1e-6;sfx(won?'win':'fail');
+  duelPlay(g.kind,g.seed,`👻 Duel contre ${who}`,(ratio,sc)=>{rpc('ghost_record',{p_id:ME.id,p_secret:ME.secret,p_side:side,p_kind:g.kind,p_seed:g.seed,p_score:ratio}).catch(()=>{});const won=ratio>g.score+1e-6,tie=Math.abs(ratio-g.score)<1e-6;sfx(won?'win':'fail');
     if(won){campAdd(10,'fantome');if(side==='reb'){s.rep=clamp((s.rep||0)+3);s.motiv=clamp(s.motiv+4);}else{s.exp=clamp((s.exp||0)+3);s.motiv=clamp(s.motiv+4);}s.ghostWins=(s.ghostWins||0)+1;}
     else if(!tie){if(side==='reb')s.rep=clamp((s.rep||0)-2);s.moral=clamp(s.moral-3);}
     log(s,won?`👻 Duel gagné contre ${who} (${Math.round(ratio*100)} % contre ${Math.round(g.score*100)} %).`:`👻 Duel ${tie?'nul':'perdu'} contre ${who} (${Math.round(ratio*100)} % contre ${Math.round(g.score*100)} %).`,won?'good':'');save();render();
@@ -4103,7 +4103,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1797632157';
+const BUILD_ID='1797632234';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4117,7 +4117,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.24', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.24.1', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
  {v:'1.24',d:'18 décembre',items:[['👻','Duels contre des fantômes','Plus besoin d\'attendre que l\'autre camp soit connecté : dans ⚔️ de la caserne, affronte le fantôme d\'un vrai joueur, qui rejoue son score sur exactement le même tirage. 3 par jour, +10 points pour ton camp en cas de victoire.']]},
  {v:'1.23',d:'18 décembre',items:[['📅','Une phase 3 qui dure','En unité, une commission d\'avancement tous les 10 jours : il faut un mois pour gravir tous les grades. Les gendarmes ont le temps de croiser les rebelles !'],['🔥','Devenir une légende, ça se mérite','De l\'autre côté, les statuts demandent aussi de l\'ancienneté (Militant dès 5 jours, Activiste 12, Meneur 20), et le choix final n\'arrive qu\'après 30 jours, avec 100 de réputation. De quoi se frotter aux gendarmes.',1]]},
