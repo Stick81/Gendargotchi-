@@ -2335,6 +2335,7 @@ async function heartbeat(force){
   try{
     const s=S;await rpc('heartbeat',{p_id:ME.id,p_secret:ME.secret,p_recrue:s&&s.name?nm(s):'(œuf)',p_phase:phaseLabel(s),p_sub:s&&s.sub||null,p_score:scoreOf(s),p_streak:(s&&s.daily&&s.daily.streak)||0,p_best:(s&&s.daily&&s.daily.best)||0});
     try{await rpc('save_stats',{p_id:ME.id,p_secret:ME.secret,p_stats:myStats(s)});}catch(e){}
+    if(S&&S.stage==='over')restoreCheck();
     const since=new Date(Date.now()-10*M).toISOString();
     const r=await sb(`/rest/v1/players?select=id&last_seen=gte.${since}`,{headers:{'Prefer':'count=exact','Range':'0-0'}});
     const cr=r.headers.get('content-range');onlineN=cr?+cr.split('/')[1]:null;updCasBtn();
@@ -2624,8 +2625,16 @@ async function cloudSave(force){
 }
 const cloudDate=ts=>{const d=new Date(ts);return d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});};
 /* au démarrage / après « retrouver mon pseudo » : on ne pousse rien tant qu'on ne sait pas s'il existe déjà une sauvegarde */
+async function restoreCheck(){
+  if(!ME||!ME.id||!ME.secret)return false;
+  try{const {data}=await rpc('restore_take',{p_id:ME.id,p_secret:ME.secret});if(!data||!data.data)return false;
+    S=null;start(data.data);saveLocal();cloudSetOk();cloudLast=0;cloudSave(true);hideHome();lastLook='';actKey='';render();
+    sheet(`<h3>🚑 ${esc(nm(S))} est de retour !</h3><p>Ta recrue a été perdue à cause d'un bug de la phase 3, corrigé depuis. Elle reprend son service là où elle en était, en meilleure forme.</p><p class="sub">${esc(data.note||'')}</p><button class="primary" data-o="close">Super !</button>`,true);return true;
+  }catch(e){return false;}
+}
 async function cloudInit(ask){
   if(!ME||!ME.pseudo||!ME.secret)return;
+  if(await restoreCheck())return;
   try{const {data}=await rpc('cloud_info',{p_id:ME.id,p_secret:ME.secret});cloudInfo=data;
     if(!data){cloudSetOk();cloudSave(true);return;}
     if(cloudOk){cloudSave();return;}
@@ -4076,7 +4085,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1797631045';
+const BUILD_ID='1797631360';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4090,7 +4099,7 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.22', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.22.1', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
  {v:'1.22',d:'18 décembre',items:[['🛟','Une seconde chance','En unité comme de l\'autre côté, quand la santé, la motivation ou la discipline tombe à zéro, ta recrue a droit à une dernière chance (une par semaine et par jauge) : hospitalisation, lettre de démission rangée dans un tiroir ou conseil de discipline. La fois suivante, c\'est la fin.'],['⚖️','Rythme rééquilibré','Le moral et la motivation baissent moins vite, et l\'usure ralentit dès que tu n\'as pas ouvert le jeu depuis 8 h (au travail, la nuit…).'],['🐎','Garde républicaine','Pause casse-croûte à midi pendant la faction, et la faim baisse moins vite au poste.'],['⏰','Réveil','Le réveil sonne aussi quand il s\'est endormi tout seul sur le canapé : fini les retards en cascade.']]},
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
