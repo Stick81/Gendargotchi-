@@ -2401,7 +2401,8 @@ function renderCamp(){const el=$('campBar');if(!el)return;const side=campSide(S)
   el.innerHTML=`<button class="campBar" data-cas-open="camp"><span>⚔️</span><span class="cb"><b>Guerre des camps</b><small>👮 ${g} – ${r} 🖤 <span style="opacity:.75">(moyenne par joueur)</span></small></span>${inc?`<span class="ng">🎯 ${inc} défi${inc>1?'s':''}</span>`:`<span class="ng">${side==='gend'?(g>=r?'👮 en tête':'à la traîne'):(r>=g?'🖤 en tête':'à la traîne')}</span>`}</button>`;}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cas-open]');if(b){e.preventDefault();openCaserne(b.dataset.casOpen);return;}
   const d=e.target.closest('[data-defi-to]');if(d){e.preventDefault();defiPick(d.dataset.defiTo);return;}
-  const a=e.target.closest('[data-defi-ans]');if(a){e.preventDefault();defiAnswer(+a.dataset.defiAns);return;}});
+  const a=e.target.closest('[data-defi-ans]');if(a){e.preventDefault();defiAnswer(+a.dataset.defiAns);return;}
+  const gh=e.target.closest('[data-ghost]');if(gh){e.preventDefault();ghostDuel();return;}});
 async function loadCamp(){
   if(!campVis(S)){casTab='rank';return loadRank();}
   if(!campB)try{campB=(await rpc('camp_board',{})).data;}catch(e){}
@@ -2422,8 +2423,9 @@ async function loadCamp(){
     ${incoming.length?`<h4 style="margin:14px 0 4px">🎯 Défis reçus</h4>${incoming.map(d=>`<div class="crit" style="grid-template-columns:1fr auto"><span><b>${esc(d.from_pseudo)}</b> te défie · ${K[d.kind]}<br><small>expire ${fmtDur(Math.max(0,new Date(d.created_at).getTime()+D-Date.now()))}</small></span><button class="primary" style="width:auto;padding:6px 12px" data-defi-ans="${d.id}">Relever</button></div>`).join('')}`:''}
     ${side==='gend'?`<h4 style="margin:14px 0 4px">🚨 Avis de recherche</h4>${wanted.length?wanted.map(p=>`<div class="crit" style="grid-template-columns:1fr auto"><span><b>${esc(p.pseudo)}</b> <small>réputation ${p.rep}</small></span><button class="primary" style="width:auto;padding:6px 12px" data-defi-to="${esc(p.pseudo)}">Défier</button></div>`).join(''):'<p class="sub" style="font-size:12.5px">Aucun rebelle assez connu pour l\'instant (réputation 50+).</p>'}`:''}
     <h4 style="margin:14px 0 4px">⚔️ Défier ${side==='gend'?'un rebelle':'un gendarme'}</h4>${opp.length?opp.map(p=>`<div class="crit" style="grid-template-columns:1fr auto"><span>${esc(p.pseudo)}<br><small>${esc(p.phase)}</small></span><button class="primary ghost" style="width:auto;padding:6px 12px" data-defi-to="${esc(p.pseudo)}"${mine.some(d=>d.to_pseudo===p.pseudo)?' disabled':''}>${mine.some(d=>d.to_pseudo===p.pseudo)?'En attente':'Défier'}</button></div>`).join(''):'<p class="sub" style="font-size:12.5px">Personne dans l\'autre camp cette semaine.</p>'}
+    <div class="crit" style="grid-template-columns:1fr auto;margin-top:6px"><span>👻 <b>Un fantôme ${side==='gend'?'rebelle':'gendarme'}</b><br><small>Rejoue le score d'un vrai joueur · ${ghostLeft(S)} / ${GHOST_PER_DAY} aujourd'hui</small></span><button class="primary ghost" style="width:auto;padding:6px 12px" data-ghost="1"${ghostLeft(S)?'':' disabled'}>Affronter</button></div>
     ${done.length?`<h4 style="margin:14px 0 4px">📜 Derniers duels</h4>${done.map(d=>`<div style="font-size:12.5px;margin:3px 0">${K[d.kind]} · ${esc(d.from_pseudo)} vs ${esc(d.to_pseudo)} → ${d.status==='expired'?'⌛ expiré':d.winner?'🏆 '+esc(d.winner):'égalité'}</div>`).join('')}`:''}`}
-    <p class="sub" style="font-size:11.5px;margin-top:10px">Duel : vous jouez la même épreuve (même tirage), chacun dans son camp. Le meilleur score relatif gagne 20 points pour son camp. Un rebelle battu par un gendarme est interpellé (réputation −6).</p>`;
+    <p class="sub" style="font-size:11.5px;margin-top:10px">Fantôme : tu rejoues exactement le tirage d'un ancien duel, contre le score réel de son joueur. Duel : vous jouez la même épreuve (même tirage), chacun dans son camp. Le meilleur score relatif gagne 20 points pour son camp. Un rebelle battu par un gendarme est interpellé (réputation −6).</p>`;
 }
 /* --- duels : même tirage pour les deux joueurs --- */
 function seeded(seed){let a=seed>>>0;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
@@ -2432,6 +2434,19 @@ function duelPlay(kind,seed,title,cb){const side=campSide(S),mode=side==='reb'?'
   const name=kind==='stade'?(mode==='reb'?'Fumigènes en tribune':'Sécurisation de la tribune'):(mode==='reb'?'Tractage au marché':'Sécurisation du marché');
   const t=[kind,ref,name,mode,'nointro'];const fin=(sc)=>{Math.random=R0;cb(Math.max(0,Math.min(5,sc/ref)),sc);};
   if(kind==='stade')testStade(title,t,sc=>fin(sc));else testMarche(title,t,sc=>fin(sc));}
+/* --- duels contre un fantôme : le score enregistré d'un vrai joueur de l'autre camp --- */
+const GHOST_PER_DAY=3;
+function ghostLeft(s){const k=dayKey(s.t);if(s.ghostDay!==k)return GHOST_PER_DAY;return Math.max(0,GHOST_PER_DAY-(s.ghostN||0));}
+async function ghostDuel(){const s=S,side=campSide(s);if(!side||!ME||!ME.pseudo||!ghostLeft(s))return;
+  let g=null;try{g=(await rpc('ghost_pick',{p_id:ME.id,p_secret:ME.secret,p_side:side})).data;}catch(e){}
+  const kinds=['stade','marche'];if(!g||!DUEL_REF[g.kind])g={kind:kinds[Math.floor(Math.random()*2)],seed:Math.floor(Math.random()*1e9),score:.55+Math.random()*.5,pseudo:null};
+  const who=g.pseudo?`le fantôme de ${g.pseudo}`:(side==='gend'?'un rebelle du quartier':'un gendarme de patrouille');
+  const k=dayKey(s.t);if(s.ghostDay!==k){s.ghostDay=k;s.ghostN=0;}s.ghostN++;save();
+  duelPlay(g.kind,g.seed,`👻 Duel contre ${who}`,(ratio,sc)=>{const won=ratio>g.score+1e-6,tie=Math.abs(ratio-g.score)<1e-6;sfx(won?'win':'fail');
+    if(won){campAdd(10,'fantome');if(side==='reb'){s.rep=clamp((s.rep||0)+3);s.motiv=clamp(s.motiv+4);}else{s.exp=clamp((s.exp||0)+3);s.motiv=clamp(s.motiv+4);}s.ghostWins=(s.ghostWins||0)+1;}
+    else if(!tie){if(side==='reb')s.rep=clamp((s.rep||0)-2);s.moral=clamp(s.moral-3);}
+    log(s,won?`👻 Duel gagné contre ${who} (${Math.round(ratio*100)} % contre ${Math.round(g.score*100)} %).`:`👻 Duel ${tie?'nul':'perdu'} contre ${who} (${Math.round(ratio*100)} % contre ${Math.round(g.score*100)} %).`,won?'good':'');save();render();
+    sheet(`<h3>${won?'🏆 Fantôme battu !':tie?'🤝 Égalité':'😓 Le fantôme a gagné…'}</h3><p>Toi : <b>${Math.round(ratio*100)} %</b> · ${esc(who)} : <b>${Math.round(g.score*100)} %</b> de l'objectif.</p>${won?`<p>+10 points pour ton camp${side==='reb'?', réputation +3':', expérience +3'}.</p>`:''}<p class="sub">Encore ${ghostLeft(s)} duel${ghostLeft(s)>1?'s':''} contre un fantôme aujourd'hui.</p><button class="primary" data-o="close">OK</button>`,true);});}
 function defiPick(to){sheet(`<h3>⚔️ Défier ${esc(to)}</h3><p>Choisis l'épreuve. Tu joues d'abord, ${esc(to)} aura 24 h pour faire mieux avec exactement le même tirage.</p>
   <button class="primary" data-defi-go="stade">⚽ Stade</button><button class="primary" data-defi-go="marche">🎄 Marché de Noël</button><button class="cancel" data-o="close">Annuler</button>`,true);
   $('panel').querySelectorAll('[data-defi-go]').forEach(b=>b.onclick=()=>{const kind=b.dataset.defiGo,seed=Math.floor(Math.random()*1e9);
@@ -4088,7 +4103,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1797631669';
+const BUILD_ID='1797632157';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4102,8 +4117,9 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.23', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.24', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
+ {v:'1.24',d:'18 décembre',items:[['👻','Duels contre des fantômes','Plus besoin d\'attendre que l\'autre camp soit connecté : dans ⚔️ de la caserne, affronte le fantôme d\'un vrai joueur, qui rejoue son score sur exactement le même tirage. 3 par jour, +10 points pour ton camp en cas de victoire.']]},
  {v:'1.23',d:'18 décembre',items:[['📅','Une phase 3 qui dure','En unité, une commission d\'avancement tous les 10 jours : il faut un mois pour gravir tous les grades. Les gendarmes ont le temps de croiser les rebelles !'],['🔥','Devenir une légende, ça se mérite','De l\'autre côté, les statuts demandent aussi de l\'ancienneté (Militant dès 5 jours, Activiste 12, Meneur 20), et le choix final n\'arrive qu\'après 30 jours, avec 100 de réputation. De quoi se frotter aux gendarmes.',1]]},
  {v:'1.22',d:'18 décembre',items:[['🛟','Une seconde chance','En unité comme de l\'autre côté, quand la santé, la motivation ou la discipline tombe à zéro, ta recrue a droit à une dernière chance (une par semaine et par jauge) : hospitalisation, lettre de démission rangée dans un tiroir ou conseil de discipline. La fois suivante, c\'est la fin.'],['⚖️','Rythme rééquilibré','Le moral et la motivation baissent moins vite, et l\'usure ralentit dès que tu n\'as pas ouvert le jeu depuis 8 h (au travail, la nuit…).'],['🐎','Garde républicaine','Pause casse-croûte à midi pendant la faction, et la faim baisse moins vite au poste.'],['⏰','Réveil','Le réveil sonne aussi quand il s\'est endormi tout seul sur le canapé : fini les retards en cascade.']]},
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
