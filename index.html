@@ -559,7 +559,9 @@ function step(s,dt){
   if(s.motiv<=0&&!lastChance(s,'motiv',t))return endGame(s,ECO?'demission':AUT?'range':'reconv');
   if(AUT&&s.derive){const v=s.dv||(s.dv={});for(const k of ['tag','ban','coll','endu','ombre'])v[k]=clamp((v[k]||0)-0.12*h);if(t+dt>=s.derive.until)finishDerive(s,s.derive.until);return;}
   if(AUT){rebelCheck(s);rebRankCheck(s,t+dt);
-    if((s.rep||0)>=100&&!s.finalPending){s.finalPending=true;log(s,'🏁 Il est devenu une figure du mouvement… Le moment est venu de choisir sa voie.','good',t);events.push('finalChoice');}
+    if(!s.autreStart)s.autreStart=t;
+    if((s.rep||0)>=100&&!s.finalPending&&autreDays(s)<REB_FINAL_DAYS&&t-(s._legendWait||0)>2*D){s._legendWait=t;log(s,`🔥 Tout le quartier le connaît… mais pour devenir une figure du mouvement, il faut tenir dans la durée : encore ${REB_FINAL_DAYS-autreDays(s)} jours à défier les gendarmes.`,'',t);}
+    if((s.rep||0)>=100&&!s.finalPending&&autreDays(s)>=REB_FINAL_DAYS){s.finalPending=true;log(s,'🏁 Il est devenu une figure du mouvement… Le moment est venu de choisir sa voie.','good',t);events.push('finalChoice');}
     if(!s.finalPending&&!s.revt&&!(s.gavUntil>t)&&!s.sleeping){s.revtNext=s.revtNext||t+5*H;if(t+dt>=s.revtNext){const pool=Object.keys(REB_EVT).filter(k=>k!==s.revtLast);const k=pool[Math.floor(rnd(s)*pool.length)];s.revt=k;s.revtLast=k;s.revtNext=t+(6+rnd(s)*6)*H;log(s,`❗ ${REB_EVT[k].t}`,'',t);events.push('revt');}}
     return;}
   if(s.disc<=0&&!lastChance(s,'disc',t))return endGame(s,ECO?'renvoi':SVC?'radie':'disc');
@@ -759,9 +761,10 @@ function openLeave(){
     <button class="cancel" data-o="close">Annuler</button>`);
 }
 /* ======================= REBELLE AFFIRMÉ : rangs, événements, fin ======================= */
-const REB_RANKS=[[0,'Sympathisant'],[25,'Militant'],[50,'Activiste'],[75,'Meneur']];
-function rebRank(s){let r=REB_RANKS[0];for(const x of REB_RANKS)if((s.rep||0)>=x[0])r=x;return [REB_RANKS.indexOf(r),r[1]];}
-function rebRankCheck(s,at){const [i,n]=rebRank(s);if(i>(s.rrank||0)){s.rrank=i;s.motiv=clamp(s.motiv+8);log(s,`⬆️ Dans le milieu, on le considère maintenant comme un ${n.toLowerCase()}.`,'good',at);events.push('rrank');}else if(i<(s.rrank||0))s.rrank=i;}
+const REB_RANKS=[[0,'Sympathisant',0],[25,'Militant',5],[50,'Activiste',12],[75,'Meneur',20]],REB_FINAL_DAYS=30;
+const autreDays=s=>Math.floor((s.t-(s.autreStart||s.t))/D);
+function rebRank(s){let r=REB_RANKS[0];for(const x of REB_RANKS)if((s.rep||0)>=x[0]&&autreDays(s)>=x[2])r=x;return [REB_RANKS.indexOf(r),r[1]];}
+function rebRankCheck(s,at){const [i,n]=rebRank(s);if(i>(s.rrank||0)){s.rrank=i;s.motiv=clamp(s.motiv+8);log(s,`⬆️ Dans le milieu, on le considère maintenant comme un ${n.toLowerCase()}.`,'good',at);events.push('rrank');}else{let j=0;REB_RANKS.forEach((x,k)=>{if((s.rep||0)>=x[0])j=k;});if(j<(s.rrank||0))s.rrank=j;}}
 const REB_EVT={
  journaliste:{t:'Un journaliste indépendant veut l\'interviewer pour un documentaire.',a:['🎤 Accepter',s=>{s.rep=clamp((s.rep||0)+8);s.discr=clamp((s.discr||0)-12);return 'Interview diffusée : réputation +8… mais son visage circule (discrétion −12).';}],b:['🙅 Refuser',s=>{s.discr=clamp((s.discr||0)+5);return 'Pas de caméra, pas de problème : discrétion +5.';}]},
  controle:{t:'Contrôle d\'identité au coin de la rue !',a:['😐 Rester calme',s=>{s.discr=clamp((s.discr||0)-3);s.moral=clamp(s.moral-3);return 'Papiers, quelques questions… il repart. Discrétion −3.';}],b:['🏃 Filer',s=>{if(rnd(s)<.5){s.rep=clamp((s.rep||0)+5);s.forme=clamp((s.forme||0)+2);return 'Semés dans les ruelles ! Réputation +5.';}arrest(s,s.t);return 'Rattrapé au bout de la rue…';}]},
@@ -2953,7 +2956,7 @@ document.addEventListener('click',e=>{
 /* ======================= CARRIÈRE EN UNITÉ ======================= */
 const SGRADES=['Gendarme','Maréchal des logis-chef','Adjudant','Adjudant-chef'];
 const STITLES=['Gendarme','MDL-chef','Adjudant','Adjudant-chef'];
-const SBOARD_EVERY=7, SBOARD_HOURS=48;
+const SBOARD_EVERY=10, SBOARD_HOURS=48;
 const SPROMO={1:{exp:30,disc:60,motiv:55,forme:0,instr:5,ret:2},2:{exp:60,disc:70,motiv:60,forme:55,instr:12,ret:1},3:{exp:90,disc:80,motiv:70,forme:60,instr:20,ret:0}};
 function spromoCrit(s,k){const c=SPROMO[k],r=s.retardsSince||0,e=s.exp||0,q=s.instrOk||0;return [
   ['Expérience',e>=c.exp,`${Math.floor(e)} / ${c.exp}`],
@@ -2965,7 +2968,7 @@ function spromoCrit(s,k){const c=SPROMO[k],r=s.retardsSince||0,e=s.exp||0,q=s.in
   ['Retards depuis la dernière commission',r<=c.ret,`${r} (max ${c.ret})`]];}
 function svcStep(s,t,dt){
   if(s.sboard&&t+dt>=s.sboard.until){
-    log(s,`📋 Commission d'avancement close : il n'a pas été présenté au grade de ${SGRADES[s.sboard.k]}. Prochaine commission dans une semaine.`,'bad',s.sboard.until);
+    log(s,`📋 Commission d'avancement close : il n'a pas été présenté au grade de ${SGRADES[s.sboard.k]}. Prochaine commission dans 10 jours.`,'bad',s.sboard.until);
     s.sboard=null;s.retardsSince=0;s.motiv=clamp(s.motiv-5);events.push('boardmiss');}
   const P=SBOARD_EVERY*D,n=Math.floor((t+dt-s.serviceStart)/P),pv=Math.floor((t-s.serviceStart)/P);
   if(n>pv&&n>=1&&(s.srank||0)<3&&!s.sboard){const nk=(s.srank||0)+1,x=s.serviceStart+n*P;
@@ -4085,7 +4088,7 @@ function renderHomeNews(){
 setTimeout(()=>{loadAnn();flushAnn();},3500);
 setInterval(()=>{if(!document.hidden){loadAnn();flushAnn();}},60000);
 /* ======================= QUOI DE NEUF ======================= */
-const BUILD_ID='1797631360';
+const BUILD_ID='1797631669';
 /* rechargement automatique quand une nouvelle version est en ligne (version GitHub) */
 let lastUpdCheck=0;
 async function checkUpdate(){
@@ -4099,8 +4102,9 @@ async function checkUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate();});
 setTimeout(checkUpdate,600);
-const APP_VERSION='1.22.1', NEWS_KEY='gendargotchi-version-vue';
+const APP_VERSION='1.23', NEWS_KEY='gendargotchi-version-vue';
 const CHANGELOG=[
+ {v:'1.23',d:'18 décembre',items:[['📅','Une phase 3 qui dure','En unité, une commission d\'avancement tous les 10 jours : il faut un mois pour gravir tous les grades. Les gendarmes ont le temps de croiser les rebelles !'],['🔥','Devenir une légende, ça se mérite','De l\'autre côté, les statuts demandent aussi de l\'ancienneté (Militant dès 5 jours, Activiste 12, Meneur 20), et le choix final n\'arrive qu\'après 30 jours, avec 100 de réputation. De quoi se frotter aux gendarmes.',1]]},
  {v:'1.22',d:'18 décembre',items:[['🛟','Une seconde chance','En unité comme de l\'autre côté, quand la santé, la motivation ou la discipline tombe à zéro, ta recrue a droit à une dernière chance (une par semaine et par jauge) : hospitalisation, lettre de démission rangée dans un tiroir ou conseil de discipline. La fois suivante, c\'est la fin.'],['⚖️','Rythme rééquilibré','Le moral et la motivation baissent moins vite, et l\'usure ralentit dès que tu n\'as pas ouvert le jeu depuis 8 h (au travail, la nuit…).'],['🐎','Garde républicaine','Pause casse-croûte à midi pendant la faction, et la faim baisse moins vite au poste.'],['⏰','Réveil','Le réveil sonne aussi quand il s\'est endormi tout seul sur le canapé : fini les retards en cascade.']]},
  {v:'1.21',d:'30 novembre',items:[['🏳️','Banderole géante','Un binôme entre rebelles (🤝 dans la caserne) : chacun déroule sa moitié de banderole en swipant, attention aux rafales de vent. 36 m à deux = réputation et points de camp, 50 m = médaille Front uni.',1]]},
  {v:'1.20',d:'28 novembre',items:[['🚧','Contrôle routier','Nouveau mini-jeu depuis 🚓 Patrouille (en GD et pour les GAV) : repère au volant téléphone, ceinture, phare cassé, plaque illisible ou conduite en zigzag, arrête le véhicule et vérifie les papiers (date d\'assurance, plaque, catégorie de permis) et l\'éthylotest. Une fois toutes les 3 h, gros bonus à la clé. De nuit, c\'est plus dur !']]},
